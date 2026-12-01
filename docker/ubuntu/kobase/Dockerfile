@@ -325,11 +325,14 @@ ARG SDL_BUILD_DEPS="\
     "
 RUN apt-get install --no-install-recommends -y $SDL_DEPS $SDL_BUILD_DEPS
 
-# SDL3
-ARG SDL3_VER="3.4.0"
-RUN wget -nv -O - https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VER}/SDL3-${SDL3_VER}.tar.gz | tar xz
-WORKDIR SDL3-${SDL3_VER}
-RUN cmake -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+# Fetch and extract.
+ARG SDL_VER="3.4.0"
+RUN wget -nv -O - https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VER}/SDL3-${SDL_VER}.tar.gz | tar xz
+WORKDIR SDL3-${SDL_VER}
+
+# Build & install.
+RUN cmake \
+    -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DSDL_ANDROID_JAR=OFF \
     -DSDL_AUDIO=OFF \
     -DSDL_CAMERA=OFF \
@@ -348,23 +351,14 @@ RUN cmake -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
     -DSDL_TRAY=OFF \
     ;
 RUN ninja -C build -j"$(nproc)"
-RUN cmake --install build --strip
-WORKDIR ..
-RUN rm -rf SDL3*
-
-# SDL2_compat
-ARG SDL2_COMPAT_VER="2.32.62"
-RUN wget -nv -O - https://github.com/libsdl-org/sdl2-compat/releases/download/release-${SDL2_COMPAT_VER}/sdl2-compat-${SDL2_COMPAT_VER}.tar.gz | tar xz
-WORKDIR sdl2-compat-${SDL2_COMPAT_VER}
-RUN cmake -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DSDL2COMPAT_TESTS=OFF
-RUN ninja -C build -j"$(nproc)"
-RUN cmake --install build --strip
-WORKDIR ..
-RUN rm -rf sdl2-compat-*
+# We only need the library.
+RUN strip build/libSDL3.so*
+RUN mv build/libSDL3.so* "/usr/lib/$(gcc -dumpmachine)/"
 
 # Cleanup.
+WORKDIR ..
+RUN rm -rf SDL3*
 RUN apt-get purge -y --auto-remove $SDL_BUILD_DEPS
-RUN rm -vrf /usr/bin/sdl2-config /usr/include/SDL* /usr/lib/"$(gcc -print-multiarch)"/{libSDL*.a,cmake/SDL*,pkgconfig/sdl*.pc} /usr/share/aclocal/sdl2.m4
 
 # }}}
 
