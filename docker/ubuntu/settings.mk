@@ -16,12 +16,14 @@ endef
 
 define DEFAULT_IMAGE_POST
 RUN apt-get clean
-RUN rm -rf \
+RUN rm -vrf \
 	/tmp/* \
 	/usr/share/doc/ \
 	/usr/share/fonts/ \
+	/usr/share/info/ \
 	/var/cache/* \
 	/var/lib/apt/lists/* \
+	/var/log/{alternatives,bootstrap,dpkg}.log \
 	/var/tmp/* \
 	;
 RUN dpkg-query -W -f='$${Installed-Size;8}  $${Package}\n' | sort -n
