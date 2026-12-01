@@ -1,5 +1,12 @@
 # BOOTSTRAP {{{
 
+RUN <<'EOF'
+set -x
+if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
+    dpkg --add-architecture i386
+fi
+EOF
+
 RUN apt-get update
 RUN apt-get upgrade -y
 
@@ -331,7 +338,7 @@ RUN wget -nv -O - https://github.com/libsdl-org/SDL/releases/download/release-${
 WORKDIR SDL3-${SDL_VER}
 
 # Build & install.
-RUN cmake \
+ARG SDL_CMAKE_ARGS="\
     -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DSDL_ANDROID_JAR=OFF \
     -DSDL_AUDIO=OFF \
@@ -349,16 +356,76 @@ RUN cmake \
     -DSDL_STATIC=OFF \
     -DSDL_TEST_LIBRARY=OFF \
     -DSDL_TRAY=OFF \
-    ;
+    "
+RUN cmake $SDL_CMAKE_ARGS
 RUN ninja -C build -j"$(nproc)"
 # We only need the library.
 RUN strip build/libSDL3.so*
 RUN mv build/libSDL3.so* "/usr/lib/$(gcc -dumpmachine)/"
 
+# Build (x86 32bits).
+ARG SDL_X32_DEPS="\
+    libdbus-1-3:i386 \
+    libdrm2:i386 \
+    libegl1:i386 \
+    libgbm1:i386 \
+    libgles2:i386 \
+    libopengl0:i386 \
+    libudev1:i386 \
+    libvulkan1:i386 \
+    libwayland-client0:i386 \
+    libwayland-cursor0:i386 \
+    libwayland-egl1:i386 \
+    libx11-6:i386 \
+    libxcursor1:i386 \
+    libxext6:i386 \
+    libxfixes3:i386 \
+    libxi6:i386 \
+    libxkbcommon0:i386 \
+    libxrandr2:i386 \
+    libxss1:i386 \
+    "
+ARG SDL_X32_BUILD_DEPS="\
+    libdbus-1-dev:i386 \
+    libdrm-dev:i386 \
+    libegl1-mesa-dev:i386 \
+    libgbm-dev:i386 \
+    libgl1-mesa-dev:i386 \
+    libgles2-mesa-dev:i386 \
+    libudev-dev:i386 \
+    libwayland-dev:i386 \
+    libx11-dev:i386 \
+    libxcursor-dev:i386 \
+    libxext-dev:i386 \
+    libxfixes-dev:i386 \
+    libxi-dev:i386 \
+    libxkbcommon-dev:i386 \
+    libxrandr-dev:i386 \
+    libxss-dev:i386 \
+    libxtst-dev:i386 \
+    "
+RUN <<'EOF'
+set -x
+if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
+    rm -rf build
+    apt-get install --no-install-recommends -y $SDL_X32_DEPS $SDL_X32_BUILD_DEPS
+    cmake $SDL_CMAKE_ARGS -DCMAKE_C_FLAGS=-m32 -DCMAKE_CROSSCOMPILING=FALSE -DCMAKE_SYSTEM_PROCESSOR=i386
+    ninja -C build -j"$(nproc)"
+    strip build/libSDL3.so*
+    mv build/libSDL3.so* /usr/lib/i386-linux-gnu/
+fi
+EOF
+
 # Cleanup.
 WORKDIR ..
 RUN rm -rf SDL3*
 RUN apt-get purge -y --auto-remove $SDL_BUILD_DEPS
+RUN <<'EOF'
+set -x
+if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
+    apt-get purge -y --auto-remove $SDL_X32_BUILD_DEPS
+fi
+EOF
 
 # }}}
 
