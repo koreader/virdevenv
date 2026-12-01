@@ -238,7 +238,7 @@ set -x
 if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
     # NOTE: we don't install `gcc-multilib`, as it conflicts with cross-toolchains.
     # (Cf. https://bugs.launchpad.net/ubuntu/+source/gcc-defaults/+bug/1300211)
-    apt-get install --no-install-recommends -y gcc-11-multilib
+    apt-get install --no-install-recommends -y gcc-11-multilib g++-11-multilib
     # Fix `gcc -m32` inclusion of <asm/errno.h> et al: `/usr/include/asm` is
     # normally provided by `gcc-multilib`, and link to `x86_64-linux-gnu/asm`,
     # but because `/usr/include` is part of the default include directories of
