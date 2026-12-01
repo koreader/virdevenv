@@ -249,7 +249,7 @@ fi
 EOF
 
 # ccache
-ARG CCACHE_VER="4.14.2"
+ARG CCACHE_VER="4.14.4"
 RUN <<'EOF'
 set -x
 case "${TARGETPLATFORM}" in
