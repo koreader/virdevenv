@@ -333,7 +333,7 @@ ARG SDL_BUILD_DEPS="\
 RUN apt-get install --no-install-recommends -y $SDL_DEPS $SDL_BUILD_DEPS
 
 # Fetch and extract.
-ARG SDL_VER="3.4.0"
+ARG SDL_VER="3.4.20"
 RUN wget -nv -O - https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VER}/SDL3-${SDL_VER}.tar.gz | tar xz
 WORKDIR SDL3-${SDL_VER}
 
@@ -349,7 +349,9 @@ ARG SDL_CMAKE_ARGS="\
     -DSDL_HAPTIC=OFF \
     -DSDL_INSTALL_CPACK=OFF \
     -DSDL_INSTALL_DOCS=OFF \
+    -DSDL_KMSDRM=OFF \
     -DSDL_LIBTHAI=OFF \
+    -DSDL_ROCKCHIP=OFF \
     -DSDL_RPATH=OFF \
     -DSDL_SENSOR=OFF \
     -DSDL_SHARED=ON \
