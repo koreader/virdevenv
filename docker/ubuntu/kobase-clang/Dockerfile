@@ -13,7 +13,12 @@ EOF
 
 RUN apt-get update -y
 RUN apt-get install -y --no-install-recommends clang-${CLANG_VERSION}
-RUN apt-get purge --auto-remove gcc-11 -y
+RUN apt-get purge -y --auto-remove gcc-11
+RUN rm /usr/lib/i386-linux-gnu/libSDL3.so*
+RUN dpkg-query -Wf '${Architecture} ${Priority} ${Package}\n' \
+    | sed -n '/^i386 optional /{s///;s/$/:i386/;p}' \
+    | xargs sudo apt-get purge -y --auto-remove --allow-remove-essential \
+    ;
 RUN update-alternatives --install /usr/bin/clang clang /usr/bin/clang-${CLANG_VERSION} 380
 RUN update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-${CLANG_VERSION} 380
 RUN update-alternatives --install /usr/bin/clang-cpp clang-cpp /usr/bin/clang-cpp-${CLANG_VERSION} 380

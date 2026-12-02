@@ -1,5 +1,12 @@
 # BOOTSTRAP {{{
 
+RUN <<'EOF'
+set -x
+if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
+    dpkg --add-architecture i386
+fi
+EOF
+
 RUN apt-get update
 RUN apt-get upgrade -y
 
@@ -231,7 +238,7 @@ set -x
 if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
     # NOTE: we don't install `gcc-multilib`, as it conflicts with cross-toolchains.
     # (Cf. https://bugs.launchpad.net/ubuntu/+source/gcc-defaults/+bug/1300211)
-    apt-get install --no-install-recommends -y gcc-11-multilib
+    apt-get install --no-install-recommends -y gcc-11-multilib g++-11-multilib
     # Fix `gcc -m32` inclusion of <asm/errno.h> et al: `/usr/include/asm` is
     # normally provided by `gcc-multilib`, and link to `x86_64-linux-gnu/asm`,
     # but because `/usr/include` is part of the default include directories of
@@ -242,7 +249,7 @@ fi
 EOF
 
 # ccache
-ARG CCACHE_VER="4.14.2"
+ARG CCACHE_VER="4.14.4"
 RUN <<'EOF'
 set -x
 case "${TARGETPLATFORM}" in
@@ -325,11 +332,14 @@ ARG SDL_BUILD_DEPS="\
     "
 RUN apt-get install --no-install-recommends -y $SDL_DEPS $SDL_BUILD_DEPS
 
-# SDL3
-ARG SDL3_VER="3.4.0"
-RUN wget -nv -O - https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VER}/SDL3-${SDL3_VER}.tar.gz | tar xz
-WORKDIR SDL3-${SDL3_VER}
-RUN cmake -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+# Fetch and extract.
+ARG SDL_VER="3.4.20"
+RUN wget -nv -O - https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VER}/SDL3-${SDL_VER}.tar.gz | tar xz
+WORKDIR SDL3-${SDL_VER}
+
+# Build & install.
+ARG SDL_CMAKE_ARGS="\
+    -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DSDL_ANDROID_JAR=OFF \
     -DSDL_AUDIO=OFF \
     -DSDL_CAMERA=OFF \
@@ -339,32 +349,85 @@ RUN cmake -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
     -DSDL_HAPTIC=OFF \
     -DSDL_INSTALL_CPACK=OFF \
     -DSDL_INSTALL_DOCS=OFF \
+    -DSDL_KMSDRM=OFF \
     -DSDL_LIBTHAI=OFF \
+    -DSDL_ROCKCHIP=OFF \
     -DSDL_RPATH=OFF \
     -DSDL_SENSOR=OFF \
     -DSDL_SHARED=ON \
     -DSDL_STATIC=OFF \
     -DSDL_TEST_LIBRARY=OFF \
     -DSDL_TRAY=OFF \
-    ;
+    "
+RUN cmake $SDL_CMAKE_ARGS
 RUN ninja -C build -j"$(nproc)"
-RUN cmake --install build --strip
-WORKDIR ..
-RUN rm -rf SDL3*
+# We only need the library.
+RUN strip build/libSDL3.so*
+RUN mv build/libSDL3.so* "/usr/lib/$(gcc -dumpmachine)/"
 
-# SDL2_compat
-ARG SDL2_COMPAT_VER="2.32.62"
-RUN wget -nv -O - https://github.com/libsdl-org/sdl2-compat/releases/download/release-${SDL2_COMPAT_VER}/sdl2-compat-${SDL2_COMPAT_VER}.tar.gz | tar xz
-WORKDIR sdl2-compat-${SDL2_COMPAT_VER}
-RUN cmake -Bbuild -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DSDL2COMPAT_TESTS=OFF
-RUN ninja -C build -j"$(nproc)"
-RUN cmake --install build --strip
-WORKDIR ..
-RUN rm -rf sdl2-compat-*
+# Build (x86 32bits).
+ARG SDL_X32_DEPS="\
+    libdbus-1-3:i386 \
+    libdrm2:i386 \
+    libegl1:i386 \
+    libgbm1:i386 \
+    libgles2:i386 \
+    libopengl0:i386 \
+    libudev1:i386 \
+    libvulkan1:i386 \
+    libwayland-client0:i386 \
+    libwayland-cursor0:i386 \
+    libwayland-egl1:i386 \
+    libx11-6:i386 \
+    libxcursor1:i386 \
+    libxext6:i386 \
+    libxfixes3:i386 \
+    libxi6:i386 \
+    libxkbcommon0:i386 \
+    libxrandr2:i386 \
+    libxss1:i386 \
+    "
+ARG SDL_X32_BUILD_DEPS="\
+    libdbus-1-dev:i386 \
+    libdrm-dev:i386 \
+    libegl1-mesa-dev:i386 \
+    libgbm-dev:i386 \
+    libgl1-mesa-dev:i386 \
+    libgles2-mesa-dev:i386 \
+    libudev-dev:i386 \
+    libwayland-dev:i386 \
+    libx11-dev:i386 \
+    libxcursor-dev:i386 \
+    libxext-dev:i386 \
+    libxfixes-dev:i386 \
+    libxi-dev:i386 \
+    libxkbcommon-dev:i386 \
+    libxrandr-dev:i386 \
+    libxss-dev:i386 \
+    libxtst-dev:i386 \
+    "
+RUN <<'EOF'
+set -x
+if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
+    rm -rf build
+    apt-get install --no-install-recommends -y $SDL_X32_DEPS $SDL_X32_BUILD_DEPS
+    cmake $SDL_CMAKE_ARGS -DCMAKE_C_FLAGS=-m32 -DCMAKE_CROSSCOMPILING=FALSE -DCMAKE_SYSTEM_PROCESSOR=i386
+    ninja -C build -j"$(nproc)"
+    strip build/libSDL3.so*
+    mv build/libSDL3.so* /usr/lib/i386-linux-gnu/
+fi
+EOF
 
 # Cleanup.
+WORKDIR ..
+RUN rm -rf SDL3*
 RUN apt-get purge -y --auto-remove $SDL_BUILD_DEPS
-RUN rm -vrf /usr/bin/sdl2-config /usr/include/SDL* /usr/lib/"$(gcc -print-multiarch)"/{libSDL*.a,cmake/SDL*,pkgconfig/sdl*.pc} /usr/share/aclocal/sdl2.m4
+RUN <<'EOF'
+set -x
+if [[ "${TARGETPLATFORM}" = 'linux/amd64' ]]; then
+    apt-get purge -y --auto-remove $SDL_X32_BUILD_DEPS
+fi
+EOF
 
 # }}}
 
